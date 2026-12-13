@@ -1,0 +1,15 @@
+# build output
+build/
+dist/
+*.zip
+*.pdb
+*.obj
+
+# IDE
+.vs/
+*.user
+*.suo
+
+# OS
+Thumbs.db
+Desktop.ini
