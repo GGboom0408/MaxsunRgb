@@ -36,6 +36,7 @@ namespace MaxsunRgb
                         if (args[i] == "--channel" && i + 1 < args.Length) chIndex = int.Parse(args[++i]) - 1;
                         else if (args[i] == "--brightness" && i + 1 < args.Length) brightness = int.Parse(args[++i]);
                         else if (args[i] == "--color" && i + 1 < args.Length) color = ColorTranslator.FromHtml("#" + args[++i].TrimStart('#'));
+                        else if (args[i] == "--order" && i + 1 < args.Length) LedController.ColorOrder = args[++i].ToUpperInvariant();
                     }
                     if (chIndex < 0 || chIndex >= LedChannel.All.Length) chIndex = 0;
                     var ch = LedChannel.All[chIndex];
@@ -69,7 +70,7 @@ namespace MaxsunRgb
                 Console.WriteLine("  MaxsunRgb.exe                     启动图形界面");
                 Console.WriteLine("  MaxsunRgb.exe --list              列出设备接口路径");
                 Console.WriteLine("  MaxsunRgb.exe --dump              打印寄存器");
-                Console.WriteLine("  MaxsunRgb.exe --color FF0000 --channel 1 --brightness 200");
+                Console.WriteLine("  MaxsunRgb.exe --color FF0000 --channel 1 --brightness 200 [--order RBG]");
                 Console.WriteLine("  MaxsunRgb.exe --off --channel 1");
                 Console.WriteLine("  MaxsunRgb.exe --scan              逐个通道点亮 3 秒");
                 return 1;

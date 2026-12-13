@@ -18,6 +18,22 @@ namespace MaxsunRgb
         WinUsbDevice _dev;
         public Action<string> Log = delegate { };
 
+        // 硬件色序：物理灯珠的通道排列。硬件按此顺序解释我们写入的三个字节。
+        // 实测本机（MS-B760M GAMING WIFI ACE D4）为 RBG（绿、蓝互换），
+        // 其它主板可改为 RGB / GRB / RBG / BGR / GBR / BRG。
+        public static string ColorOrder = "RBG";
+
+        /// <summary>按当前色序把 (r,g,b) 写入 dst[offset..offset+2]。</summary>
+        public static void WriteColor(byte[] dst, int offset, byte r, byte g, byte b)
+        {
+            string o = (ColorOrder ?? "RGB").ToUpperInvariant();
+            for (int i = 0; i < 3; i++)
+            {
+                char c = i < o.Length ? o[i] : "RGB"[i];
+                dst[offset + i] = c == 'R' ? r : (c == 'G' ? g : b);
+            }
+        }
+
         public bool Connected { get { return _dev != null && _dev.IsOpen; } }
         public string DevicePath { get { return _dev == null ? null : _dev.Path; } }
 
@@ -69,12 +85,7 @@ namespace MaxsunRgb
             byte r = (byte)(color.R * k), g = (byte)(color.G * k), b = (byte)(color.B * k);
 
             var data = new byte[ch.LedCount * 3];
-            for (int i = 0; i < ch.LedCount; i++)
-            {
-                data[i * 3 + 0] = r;
-                data[i * 3 + 1] = g;
-                data[i * 3 + 2] = b;
-            }
+            for (int i = 0; i < ch.LedCount; i++) WriteColor(data, i * 3, r, g, b);
             return ApplyFrame(ch, data, 0);
         }
 

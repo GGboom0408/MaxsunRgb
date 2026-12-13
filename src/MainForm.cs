@@ -20,6 +20,7 @@ namespace MaxsunRgb
         readonly Panel _swatch = new Panel();
         readonly TrackBar _brightness = new TrackBar();
         readonly ComboBox _mode = new ComboBox();
+        readonly ComboBox _order = new ComboBox();
         readonly TextBox _log = new TextBox();
         readonly Label _lblDev = new Label();
         readonly Button _btnConnect = new Button();
@@ -87,6 +88,20 @@ namespace MaxsunRgb
             _mode.SelectedIndex = 0;
             _mode.SelectedIndexChanged += delegate { if (!_loading) RequestApply(); };
 
+            var lblO = new Label { Text = "色序", Left = 230, Top = 100, Width = 56 };
+            _order.SetBounds(288, 98, 90, 24);
+            _order.DropDownStyle = ComboBoxStyle.DropDownList;
+            _order.Items.AddRange(new object[] { "RGB", "GRB", "RBG", "BGR", "GBR", "BRG" });
+            _order.SelectedIndex = 2; // RBG：本机实测绿/蓝互换
+            _order.SelectedIndexChanged += delegate
+            {
+                if (_loading) return;
+                LedController.ColorOrder = _order.SelectedItem as string;
+                AppendLog("色序: " + LedController.ColorOrder);
+                RequestApply();
+            };
+            var lblOTip = new Label { Text = "颜色不对就换一个色序", Left = 384, Top = 102, Width = 160, Height = 20, ForeColor = Color.Gray };
+
             _btnApply.Text = "立即应用";
             _btnApply.SetBounds(12, 158, 90, 30);
             _btnApply.Click += delegate { ApplyNow(); };
@@ -119,7 +134,7 @@ namespace MaxsunRgb
             _log.BackColor = Color.White;
 
             Controls.AddRange(new Control[] { _lblDev, _btnConnect, lblCh, _channels, lblColor, _swatch,
-                lblB, _brightness, lblM, _mode, _btnApply, _btnOff, _btnScan, btnClear, _btnAutoStart, _log });
+                lblB, _brightness, lblM, _mode, lblO, _order, lblOTip, _btnApply, _btnOff, _btnScan, btnClear, _btnAutoStart, _log });
 
             _timer.Interval = 50;
             _timer.Tick += delegate { Tick(); };
@@ -182,6 +197,7 @@ namespace MaxsunRgb
         void OnLoaded()
         {
             LoadSettings();
+            LedController.ColorOrder = (_order.SelectedItem as string) ?? LedController.ColorOrder;
             _loading = false;
             UpdateAutoStartButton();
             if (_startHidden) HideToTray(false);
@@ -233,6 +249,10 @@ namespace MaxsunRgb
                             int mi = _mode.Items.IndexOf(v);
                             if (mi >= 0) _mode.SelectedIndex = mi;
                             break;
+                        case "ColorOrder":
+                            int oi = _order.Items.IndexOf(v);
+                            if (oi >= 0) _order.SelectedIndex = oi;
+                            break;
                         case "Channels":
                             for (int i = 0; i < _channels.Items.Count; i++) _channels.SetItemChecked(i, false);
                             if (v.Length > 0)
@@ -258,6 +278,7 @@ namespace MaxsunRgb
                 sb.AppendLine("Color=" + _color.R.ToString("X2") + _color.G.ToString("X2") + _color.B.ToString("X2"));
                 sb.AppendLine("Brightness=" + _brightness.Value);
                 sb.AppendLine("Mode=" + (_mode.SelectedItem as string ?? "静态"));
+                sb.AppendLine("ColorOrder=" + (_order.SelectedItem as string ?? "RBG"));
                 var chs = new List<string>();
                 for (int i = 0; i < _channels.Items.Count; i++) if (_channels.GetItemChecked(i)) chs.Add(i.ToString());
                 sb.AppendLine("Channels=" + string.Join(",", chs.ToArray()));
@@ -381,6 +402,7 @@ namespace MaxsunRgb
             if (!_ctl.Connected) { AppendLog("未连接设备，请先点“连接设备”"); return; }
 
             StopTimer();
+            LedController.ColorOrder = (_order.SelectedItem as string) ?? LedController.ColorOrder;
             string m = _mode.SelectedItem as string ?? "静态";
             if (m == "关闭") { foreach (var ch in list) _ctl.TurnOff(ch); AppendLog("关闭 " + string.Join(" + ", NamesOf(list))); SaveSettings(); return; }
             if (m == "静态")
