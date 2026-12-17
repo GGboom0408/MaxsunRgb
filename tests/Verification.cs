@@ -33,6 +33,9 @@ internal static partial class Verification
             Run("CLI help/status/validation without device side effects", TestCliBasics);
             Run("CLI apply ephemeral and saved overrides", delegate { TestCliApply(temp); });
             Run("CLI calibrate observed order, retry, cancel and failures", delegate { TestCliCalibrate(temp); });
+            Run("reusable renderer matches builder for every effect and order", TestReusableRendererMatches);
+            Run("steady-state animation frames allocate no managed memory", TestRenderAllocationFree);
+            Run("steady-state controller refresh allocates no managed memory", TestControllerAllocationFree);
         }
         finally
         {

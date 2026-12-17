@@ -17,6 +17,8 @@ namespace MaxsunRgb
             if (args.Length > 0 && !tray && !preview) return Cli.Run(args);
 
             Application.EnableVisualStyles();
+            // The manifest opts into system-DPI rendering. Graphics already use
+            // high-quality ClearType; keep GDI text metrics consistent for that DPI.
             Application.SetCompatibleTextRenderingDefault(false);
             if (preview)
             {

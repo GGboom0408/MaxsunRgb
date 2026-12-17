@@ -22,6 +22,12 @@ namespace MaxsunRgb
 
         private readonly object _gate = new object();
         private readonly Func<ILedTransport> _factory;
+        // Reused under _gate. Transports consume the span synchronously; the
+        // bundled WinUSB path and the verification fake both do.
+        private readonly byte[] _chunk96 = new byte[TransferChunkBytes];
+        private readonly byte[] _chunk3 = new byte[3];
+        private readonly byte[] _one = new byte[] { 0x01 };
+        private readonly byte[] _zero = new byte[] { 0x00 };
         private ILedTransport _device;
         private bool _disposed;
 
@@ -98,24 +104,35 @@ namespace MaxsunRgb
             }
         }
 
-        private static byte[] Single(byte value)
-        {
-            return new byte[] { value };
-        }
-
-        private bool RegisterWrite(ushort address, byte[] data, string what)
+        private bool RegisterWrite(ushort address, byte[] data, LedChannel channel, string operation)
         {
             if (_device.Write(address, data)) return true;
+            string what = channel.Name + " " + operation;
+            return ReportWriteFailure(address, what);
+        }
+
+        private bool WritePayload(LedChannel channel, int offset, int count, byte[] data)
+        {
+            ushort address = (ushort)(channel.LedAddress + offset);
+            if (_device.Write(address, data)) return true;
+            string what = channel.Name + " 像素 " + offset + ".." + (offset + count - 1);
+            return ReportWriteFailure(address, what);
+        }
+
+        private bool ReportWriteFailure(ushort address, string what)
+        {
             string detail = _device.LastError;
             RaiseLog("写入失败 [" + what + "] @0x" + address.ToString("X4") + "：" + (String.IsNullOrEmpty(detail) ? "设备未返回成功。" : detail));
             return false;
         }
 
-        private byte[] RegisterRead(ushort address, int length, string what)
+        private byte[] RegisterRead(ushort address, int length, LedChannel channel, string operation)
         {
-            byte[] result = _device.Read(address, length);
+            IReadScratchTransport scratch = _device as IReadScratchTransport;
+            byte[] result = scratch != null ? scratch.ReadReusable(address, length) : _device.Read(address, length);
             if (result != null && result.Length == length) return result;
             string detail = _device.LastError;
+            string what = channel == null ? operation : channel.Name + " " + operation;
             RaiseLog("读取失败 [" + what + "] @0x" + address.ToString("X4") + "：" + (String.IsNullOrEmpty(detail) ? "设备返回空数据。" : detail));
             return null;
         }
@@ -129,19 +146,20 @@ namespace MaxsunRgb
             }
         }
 
-        private static void ValidateFrames(IList<LedFrame> frames)
+        private void ValidateFrames(IList<LedFrame> frames)
         {
             if (frames == null) throw new ArgumentNullException("frames");
-            bool[] used = new bool[LedChannel.All.Length];
+            int usedMask = 0;
             for (int i = 0; i < frames.Count; i++)
             {
                 LedFrame frame = frames[i];
                 if (frame == null || frame.Channel == null) throw new ArgumentException("帧列表包含空项。");
                 int index = frame.Channel.Index;
-                if (index < 0 || index >= used.Length || !Object.ReferenceEquals(frame.Channel, LedChannel.All[index]))
+                if (index < 0 || index >= LedChannel.All.Length || !Object.ReferenceEquals(frame.Channel, LedChannel.All[index]))
                     throw new ArgumentException("未知的通道定义。");
-                if (used[index]) throw new ArgumentException("同一批次不能重复提交通道: " + frame.Channel.Name);
-                used[index] = true;
+                int bit = 1 << index;
+                if ((usedMask & bit) != 0) throw new ArgumentException("同一批次不能重复提交通道: " + frame.Channel.Name);
+                usedMask |= bit;
                 if (frame.Data == null || frame.Data.Length != frame.Channel.PayloadLength)
                     throw new ArgumentException("帧长度与通道不匹配: " + frame.Channel.Name);
                 LedColorOrder.Require(frame.Order);
@@ -171,22 +189,24 @@ namespace MaxsunRgb
                 {
                     int length = register == 0xE0A2 || register == 0xE0A4 || register == 0xE0A6 ||
                                  register == 0xE0A8 || register == 0xE0AA ? 2 : (register == 0xB500 ? 5 : 1);
-                    if (RegisterRead(register, length, "握手") == null) return false;
+                    if (RegisterRead(register, length, null, "握手") == null) return false;
                 }
 
                 // Phase 1: stage all LED RAM. No output is latched during this phase.
                 for (int i = 0; i < frames.Count; i++)
                 {
                     LedFrame frame = frames[i];
-                    if (RegisterRead(0xE0A2, 8, "帧同步/" + frame.Channel.Name) == null) return false;
+                    if (RegisterRead(0xE0A2, 8, frame.Channel, "帧同步") == null) return false;
                     int offset = 0;
                     while (offset < frame.Data.Length)
                     {
                         int count = Math.Min(TransferChunkBytes, frame.Data.Length - offset);
-                        byte[] chunk = new byte[count];
+                        byte[] chunk;
+                        if (count == _chunk96.Length) chunk = _chunk96;
+                        else if (count == _chunk3.Length) chunk = _chunk3;
+                        else chunk = new byte[count];
                         Buffer.BlockCopy(frame.Data, offset, chunk, 0, count);
-                        ushort address = (ushort)(frame.Channel.LedAddress + offset);
-                        if (!RegisterWrite(address, chunk, frame.Channel.Name + " 像素 " + offset + ".." + (offset + count - 1))) return false;
+                        if (!WritePayload(frame.Channel, offset, count, chunk)) return false;
                         offset += count;
                     }
                 }
@@ -195,17 +215,17 @@ namespace MaxsunRgb
                 for (int i = 0; i < frames.Count; i++)
                 {
                     LedChannel ch = frames[i].Channel;
-                    if (!RegisterWrite(ch.ModeAddress, Single(0x01), ch.Name + " 模式")) return false;
-                    if (!RegisterWrite(ch.SpeedAddress, Single(0x00), ch.Name + " 速度")) return false;
-                    if (!RegisterWrite(ch.DirectionAddress, Single(0x00), ch.Name + " 方向")) return false;
-                    if (!RegisterWrite(ch.BrightnessAddress, Single(0x00), ch.Name + " 硬件亮度")) return false;
+                    if (!RegisterWrite(ch.ModeAddress, _one, ch, "模式")) return false;
+                    if (!RegisterWrite(ch.SpeedAddress, _zero, ch, "速度")) return false;
+                    if (!RegisterWrite(ch.DirectionAddress, _zero, ch, "方向")) return false;
+                    if (!RegisterWrite(ch.BrightnessAddress, _zero, ch, "硬件亮度")) return false;
                 }
 
                 // Phase 3: per-channel commit. No legacy four-port broadcast is sent.
                 for (int i = 0; i < frames.Count; i++)
                 {
                     LedChannel ch = frames[i].Channel;
-                    if (!RegisterWrite(ch.CommitAddress, Single(0x01), ch.Name + " 提交")) return false;
+                    if (!RegisterWrite(ch.CommitAddress, _one, ch, "提交")) return false;
                 }
 
                 int settle = SettleMilliseconds;

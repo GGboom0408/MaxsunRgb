@@ -424,27 +424,21 @@ namespace MaxsunRgb
                     };
                     g.DrawLines(check, points);
                 }
-                using (Font captionFont = Theme.Font(9.5f, FontStyle.Bold))
-                    Theme.DrawText(g, "实测色序", captionFont, Theme.TextSecondary, Theme.S(106), Theme.S(14), Theme.S(230), Theme.S(22));
-                using (Font orderFont = Theme.Latin(25f, FontStyle.Bold))
-                    Theme.DrawText(g, _result, orderFont, Theme.TextPrimary, Theme.S(105), Theme.S(31), Theme.S(220), Theme.S(46));
-                using (Font badgeFont = Theme.Font(9f, FontStyle.Bold))
-                    Theme.DrawText(g, "已匹配", badgeFont, Theme.Success, Width - Theme.S(134), Theme.S(31), Theme.S(104), Theme.S(25),
-                        TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+                // Do not dispose: every Theme.* font is a shared cache entry.
+                Theme.DrawText(g, "实测色序", Theme.Font(10f, FontStyle.Bold), Theme.TextSecondary, Theme.S(106), Theme.S(14), Theme.S(230), Theme.S(22));
+                Theme.DrawText(g, _result, Theme.Latin(26f, FontStyle.Bold), Theme.TextPrimary, Theme.S(105), Theme.S(31), Theme.S(220), Theme.S(46));
+                Theme.DrawText(g, "已匹配", Theme.Font(9.25f, FontStyle.Bold), Theme.Success, Width - Theme.S(134), Theme.S(31), Theme.S(104), Theme.S(25),
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
             }
             else
             {
-                using (Font numberFont = Theme.Latin(15f, FontStyle.Bold))
-                    Theme.DrawText(g, (_lane + 1).ToString(), numberFont, Color.FromArgb(5, 23, 38), cx - radius, cy - radius,
-                        radius * 2f, radius * 2f, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                using (Font captionFont = Theme.Font(12f, FontStyle.Bold))
-                    Theme.DrawText(g, "原始字节 " + (_lane + 1), captionFont, Theme.TextPrimary, Theme.S(106), Theme.S(18), Theme.S(300), Theme.S(26));
-                using (Font detailFont = Theme.Font(8.5f, FontStyle.Regular))
-                    Theme.DrawText(g, "仅驱动这一路，请以灯带实际发光为准。", detailFont, Theme.TextSecondary,
-                        Theme.S(106), Theme.S(47), Theme.S(350), Theme.S(20));
-                using (Font progressFont = Theme.Latin(11f, FontStyle.Bold))
-                    Theme.DrawText(g, (_lane + 1) + " / 3", progressFont, Theme.Accent, Width - Theme.S(94), Theme.S(30), Theme.S(64), Theme.S(26),
-                        TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+                Theme.DrawText(g, (_lane + 1).ToString(), Theme.Latin(15.5f, FontStyle.Bold), Color.FromArgb(5, 23, 38), cx - radius, cy - radius,
+                    radius * 2f, radius * 2f, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                Theme.DrawText(g, "原始字节 " + (_lane + 1), Theme.Font(12.25f, FontStyle.Bold), Theme.TextPrimary, Theme.S(106), Theme.S(18), Theme.S(300), Theme.S(26));
+                Theme.DrawText(g, "仅驱动这一路，请以灯带实际发光为准。", Theme.Font(9f, FontStyle.Regular), Theme.TextSecondary,
+                    Theme.S(106), Theme.S(47), Theme.S(350), Theme.S(20));
+                Theme.DrawText(g, (_lane + 1) + " / 3", Theme.Latin(11.5f, FontStyle.Bold), Theme.Accent, Width - Theme.S(94), Theme.S(30), Theme.S(64), Theme.S(26),
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
             }
         }
     }

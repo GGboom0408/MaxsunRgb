@@ -18,7 +18,7 @@ if not exist "%CSC%" (
   /out:"%CD%\build\Verification.exe" ^
   /r:"%CD%\build\MaxsunRgb-cli.exe" ^
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll ^
-  "%CD%\tests\Verification.cs" "%CD%\tests\VerificationRuntime.cs" "%CD%\tests\VerificationCli.cs"
+  "%CD%\tests\Verification.cs" "%CD%\tests\VerificationRuntime.cs" "%CD%\tests\VerificationCli.cs" "%CD%\tests\VerificationAllocation.cs"
 if errorlevel 1 (
   echo [ERROR] Verification build failed.
   exit /b 1

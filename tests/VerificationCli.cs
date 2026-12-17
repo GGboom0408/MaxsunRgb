@@ -25,7 +25,7 @@ internal static partial class Verification
         string missing = Path.Combine(Path.GetTempPath(), "maxsun-rgb-no-such-" + Guid.NewGuid().ToString("N") + ".ini");
 
         Eq(0, RunCli(new[] { "--version" }, factory, missing, "", output, error), "--version exit");
-        Assert(output.ToString().Contains("1.1.0"), "--version text");
+        Assert(output.ToString().Contains("1.1.1"), "--version text");
         Eq("", error.ToString(), "--version stderr");
         output = new StringWriter(); error = new StringWriter();
         Eq(0, RunCli(new[] { "--help" }, factory, missing, "", output, error), "--help exit");

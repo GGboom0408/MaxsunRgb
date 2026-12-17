@@ -116,7 +116,7 @@ namespace MaxsunRgb
 
         private void DrawChip(Graphics g, string text, Color tone, ref float x, float y)
         {
-            Font f = Theme.Font(8.25f, FontStyle.Bold);
+            Font f = Theme.Font(9f, FontStyle.Bold);
             Size size = TextRenderer.MeasureText(g, text, f, new Size(Int32.MaxValue, Int32.MaxValue), TextFormatFlags.NoPadding);
             float w = size.Width + Theme.S(20);
             RectangleF chip = new RectangleF(x, y, w, Theme.S(25));
@@ -225,14 +225,14 @@ namespace MaxsunRgb
             }
 
             Color titleTint = Theme.TextPrimary;
-            Theme.DrawText(g, "当前光源", Theme.Font(8.75f, FontStyle.Regular), Theme.TextSecondary,
+            Theme.DrawText(g, "当前光源", Theme.Font(9.25f, FontStyle.Regular), Theme.TextSecondary,
                 Theme.S(176), Theme.S(24), Theme.S(180), Theme.S(18), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             // A little accent tick beside the eyebrow.
             Theme.FillRound(g, _effect == LightingEffect.Off ? Theme.TextMuted : tint, Theme.RF(164, 29, 3, 9), Theme.S(1.5f));
-            Theme.DrawText(g, Theme.Hex(_color), Theme.Latin(25f, FontStyle.Bold), titleTint,
+            Theme.DrawText(g, Theme.Hex(_color), Theme.Latin(27f, FontStyle.Bold), titleTint,
                 Theme.S(173), Theme.S(42), Theme.S(360), Theme.S(42), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             string rgb = "R " + _color.R.ToString("000") + "    G " + _color.G.ToString("000") + "    B " + _color.B.ToString("000");
-            Theme.DrawText(g, rgb, Theme.Font(9.25f, FontStyle.Regular), Theme.TextSecondary,
+            Theme.DrawText(g, rgb, Theme.Font(10f, FontStyle.Regular), Theme.TextSecondary,
                 Theme.S(176), Theme.S(87), Theme.S(370), Theme.S(19), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
             float x = Theme.S(176), yy = Theme.S(116);
@@ -242,7 +242,7 @@ namespace MaxsunRgb
             DrawChip(g, _selectedCount > 0 ? "亮度 " + _brightness + "%" : "未选择通道", _selectedCount > 0 ? Color.FromArgb(164, 190, 229) : Theme.Warning, ref x, yy);
             if (_selectedCount > 0) DrawChip(g, _selectedCount + " 路输出", Color.FromArgb(164, 190, 229), ref x, yy);
 
-            Theme.DrawText(g, "快捷色", Theme.Font(8.25f, FontStyle.Regular), Theme.TextMuted,
+            Theme.DrawText(g, "快捷色", Theme.Font(9.25f, FontStyle.Regular), Theme.TextMuted,
                 Theme.S(176), Theme.S(168), Theme.S(68), Theme.S(19), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             for (int i = 0; i <= Swatches.Length; i++)
             {

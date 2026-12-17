@@ -24,7 +24,7 @@ namespace MaxsunRgb
             Text = text;
             _kind = kind;
             BackColor = parentSurface;
-            Font = Theme.Font(9.5f, FontStyle.Bold);
+            Font = Theme.Font(10f, FontStyle.Bold);
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
                      ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor, true);
@@ -128,7 +128,7 @@ namespace MaxsunRgb
             BackColor = Theme.Background;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Font = Theme.Font(8.75f, FontStyle.Bold);
+            Font = Theme.Font(9.25f, FontStyle.Bold);
             AccessibleRole = AccessibleRole.StatusBar;
         }
 
@@ -180,7 +180,7 @@ namespace MaxsunRgb
             _index = index;
             _order = LightingSettings.DefaultOrderFor(index);
             BackColor = Theme.Background;
-            Font = Theme.Font(9f, FontStyle.Regular);
+            Font = Theme.Font(9.25f, FontStyle.Regular);
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
                      ControlStyles.Selectable | ControlStyles.SupportsTransparentBackColor, true);
@@ -189,7 +189,7 @@ namespace MaxsunRgb
             AccessibleName = LedChannel.Get(index).Name + " 输出通道";
 
             _menu = new ContextMenuStrip();
-            _menu.Font = Theme.Font(9.5f, FontStyle.Regular);
+            _menu.Font = Theme.Font(10f, FontStyle.Regular);
             _menu.BackColor = Theme.SurfaceRaised;
             _menu.ForeColor = Theme.TextPrimary;
             _menu.Renderer = new NightMenuRenderer();
@@ -199,7 +199,7 @@ namespace MaxsunRgb
             _menu.Opening += delegate
             {
                 foreach (ToolStripItem item in _menu.Items)
-                    item.Font = new Font(Theme.Font(9.5f, FontStyle.Regular), (String)(item.Tag) == _order ? FontStyle.Bold : FontStyle.Regular);
+                    item.Font = Theme.Font(10f, (String)(item.Tag) == _order ? FontStyle.Bold : FontStyle.Regular);
             };
             for (int i = 0; i < LedColorOrder.All.Length; i++)
             {
@@ -303,9 +303,9 @@ namespace MaxsunRgb
             Theme.StrokeRound(g, _checked ? Theme.A(accent, _hover == 3 ? 150 : 105) : Theme.BorderSoft, rect, radius, _checked ? 1.35f : 1f);
             if (Focused) Theme.StrokeRound(g, Theme.A(Theme.TextPrimary, 170), new RectangleF(rect.X - 1.5f, rect.Y - 1.5f, rect.Width + 3, rect.Height + 3), radius + 2f, 1.2f);
 
-            Theme.DrawText(g, channel.Name, Theme.Font(11.5f, FontStyle.Bold), _checked ? Theme.TextPrimary : Theme.TextSecondary,
+            Theme.DrawText(g, channel.Name, Theme.Font(12.25f, FontStyle.Bold), _checked ? Theme.TextPrimary : Theme.TextSecondary,
                 Theme.S(25), Theme.S(17), Theme.S(220), Theme.S(24), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-            Theme.DrawText(g, channel.Subtitle, Theme.Font(8.25f, FontStyle.Regular), _checked ? Theme.TextMuted : Theme.A(Theme.TextMuted, 190),
+            Theme.DrawText(g, channel.Subtitle, Theme.Font(8.75f, FontStyle.Regular), _checked ? Theme.TextSecondary : Theme.TextMuted,
                 Theme.S(25), Theme.S(44), Theme.S(228), Theme.S(18), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
             // Toggle track and thumb.
@@ -336,18 +336,18 @@ namespace MaxsunRgb
             using (Pen line = new Pen(Theme.A(Theme.TextMuted, 34), 1f))
                 g.DrawLine(line, Theme.S(24), Theme.S(68.5f), Width - Theme.S(24), Theme.S(68.5f));
 
-            Theme.DrawText(g, "色序", Theme.Font(8.25f, FontStyle.Regular), Theme.TextMuted,
+            Theme.DrawText(g, "色序", Theme.Font(9f, FontStyle.Regular), Theme.TextMuted,
                 Theme.S(24), Theme.S(81), Theme.S(32), Theme.S(18), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             Color badge = _calibrated ? Theme.Success : Theme.Warning;
             float bx = Theme.S(66), by = Theme.S(90);
             using (SolidBrush dot = new SolidBrush(Theme.A(badge, _checked ? 230 : 150))) g.FillEllipse(dot, bx - Theme.S(2.6f), by - Theme.S(2.6f), Theme.S(5.2f), Theme.S(5.2f));
-            Theme.DrawText(g, _calibrated ? "已校准" : "建议值", Theme.Font(8.0f, FontStyle.Regular), Theme.A(badge, _checked ? 225 : 155),
+            Theme.DrawText(g, _calibrated ? "已校准" : "建议值", Theme.Font(8.75f, FontStyle.Regular), Theme.A(badge, _checked ? 235 : 190),
                 Theme.S(74), Theme.S(81), Theme.S(82), Theme.S(18), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
             Color dropFill = _hover == 2 ? Color.FromArgb(32, 49, 81) : (_checked ? Theme.SurfaceInset : Color.FromArgb(12, 21, 38));
             Theme.FillRound(g, dropFill, _dropRect, Theme.S(9));
             Theme.StrokeRound(g, _hover == 2 ? Theme.A(accent, 150) : (_checked ? Theme.Border : Theme.BorderSoft), _dropRect, Theme.S(9), 1f);
-            Theme.DrawText(g, _order, Theme.Latin(10f, FontStyle.Bold), _checked ? Theme.TextPrimary : Theme.TextSecondary,
+            Theme.DrawText(g, _order, Theme.Latin(10.75f, FontStyle.Bold), _checked ? Theme.TextPrimary : Theme.TextSecondary,
                 _dropRect.X + Theme.S(13), _dropRect.Y, _dropRect.Width - Theme.S(40), _dropRect.Height, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
             float cx = _dropRect.Right - Theme.S(18), cy = _dropRect.Y + _dropRect.Height / 2f + Theme.S(1.5f);
             using (Pen chevron = new Pen(_hover == 2 || _checked ? Theme.TextSecondary : Theme.TextMuted, Math.Max(1.4f, Theme.S(1.4f))))
@@ -500,7 +500,7 @@ namespace MaxsunRgb
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
                      ControlStyles.Selectable, true);
             TabStop = true;
-            Font = Theme.Font(9.5f, FontStyle.Regular);
+            Font = Theme.Font(10.25f, FontStyle.Regular);
             AccessibleRole = AccessibleRole.PageTabList;
         }
 
@@ -554,7 +554,7 @@ namespace MaxsunRgb
                 else if (i == _hover)
                     Theme.FillRound(g, Color.FromArgb(24, 38, 63), seg, Theme.S(9));
                 Color text = selected ? (i == 3 ? Theme.TextPrimary : Color.FromArgb(6, 20, 36)) : (i == _hover ? Theme.TextPrimary : Theme.TextSecondary);
-                Font f = selected ? Theme.Font(9.5f, FontStyle.Bold) : Font;
+                Font f = selected ? Theme.Font(10.25f, FontStyle.Bold) : Font;
                 TextRenderer.DrawText(g, Labels[i], f, Rectangle.Round(seg), text,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }

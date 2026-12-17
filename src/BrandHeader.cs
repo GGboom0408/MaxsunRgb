@@ -8,7 +8,7 @@ namespace MaxsunRgb
     /// <summary>Single source of the product version shown by the GUI and CLI.</summary>
     public static class BuildInfo
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.1.1";
         public const string DisplayVersion = "v" + Version;
         public const string ProductName = "MaxsunRgb";
         public const string ProductTitle = "MaxsunRgb · 铭瑄灯控";
@@ -61,12 +61,11 @@ namespace MaxsunRgb
             using (SolidBrush core = new SolidBrush(Color.FromArgb(244, 250, 255)))
                 g.FillEllipse(core, cx - Theme.S(3.2f), cy - Theme.S(3.2f), Theme.S(6.4f), Theme.S(6.4f));
 
-            using (Font title = Theme.Latin(18f, FontStyle.Bold))
-                Theme.DrawText(g, "MAXSUN RGB", title, Theme.TextPrimary,
-                    Theme.S(58), Theme.S(0), Theme.S(235), Theme.S(29));
-            using (Font sub = Theme.Font(8.5f, FontStyle.Regular))
-                Theme.DrawText(g, "主板灯控  /  " + BuildInfo.DisplayVersion, sub, Theme.TextSecondary,
-                    Theme.S(59), Theme.S(31), Theme.S(245), Theme.S(18));
+            // Theme fonts are process-wide cached resources, never dispose them here.
+            Theme.DrawText(g, "MAXSUN RGB", Theme.Latin(20f, FontStyle.Bold), Theme.TextPrimary,
+                Theme.S(58), Theme.S(-1), Theme.S(250), Theme.S(31));
+            Theme.DrawText(g, "主板灯控  /  " + BuildInfo.DisplayVersion, Theme.Font(9.25f, FontStyle.Regular), Theme.TextSecondary,
+                Theme.S(59), Theme.S(31), Theme.S(250), Theme.S(19));
         }
 
         private static void DrawArc(Graphics g, RectangleF rect, float width, float start, float sweep, Color color)

@@ -15,9 +15,17 @@ namespace MaxsunRgb
         bool Write(ushort register, byte[] data);
     }
 
-    /// <summary>Synchronous WinUSB wrapper for VID_0CF2 / PID_7750, interface MI_00.</summary>
-    public sealed class WinUsbDevice : ILedTransport
+    /// <summary>Internal scratch-read path used only when the returned bytes are consumed synchronously.</summary>
+    public interface IReadScratchTransport
     {
+        byte[] ReadReusable(ushort register, int length);
+    }
+
+    /// <summary>Synchronous WinUSB wrapper for VID_0CF2 / PID_7750, interface MI_00.</summary>
+    public sealed class WinUsbDevice : ILedTransport, IReadScratchTransport
+    {
+        private static readonly byte[] EmptyTransfer = new byte[0];
+        private readonly Dictionary<int, byte[]> _readScratch = new Dictionary<int, byte[]>();
         private const uint GENERIC_READ = 0x80000000;
         private const uint GENERIC_WRITE = 0x40000000;
         private const uint FILE_SHARE_READ = 1;
@@ -186,7 +194,7 @@ namespace MaxsunRgb
             setup.Value = 0;
             setup.Index = index;
             setup.Length = (ushort)length;
-            bool ok = WinUsb_ControlTransfer(_winusb, setup, data ?? new byte[0], (uint)length, out transferred, IntPtr.Zero);
+            bool ok = WinUsb_ControlTransfer(_winusb, setup, data ?? EmptyTransfer, (uint)length, out transferred, IntPtr.Zero);
             if (!ok)
             {
                 int code = Marshal.GetLastWin32Error();
@@ -197,13 +205,39 @@ namespace MaxsunRgb
 
         public byte[] Read(ushort register, int length)
         {
+            return ReadCore(register, length, false);
+        }
+
+        byte[] IReadScratchTransport.ReadReusable(ushort register, int length)
+        {
+            return ReadCore(register, length, true);
+        }
+
+        private byte[] ReadCore(ushort register, int length, bool reuse)
+        {
             LastError = null;
             if (length <= 0 || length > 4096)
             {
                 LastError = "无效的读取长度。";
                 return null;
             }
-            byte[] buffer = new byte[length];
+            byte[] buffer;
+            if (reuse)
+            {
+                if (!_readScratch.TryGetValue(length, out buffer))
+                {
+                    buffer = new byte[length];
+                    _readScratch[length] = buffer;
+                }
+                else
+                {
+                    Array.Clear(buffer, 0, length);
+                }
+            }
+            else
+            {
+                buffer = new byte[length];
+            }
             uint transferred;
             if (!Control(0xC0, 0x81, register, buffer, out transferred)) return null;
             if (transferred != (uint)length)

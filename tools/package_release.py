@@ -1,4 +1,4 @@
-"""Create and verify the portable v1.1.0 release archive (standard library only)."""
+"""Create and verify the portable v1.1.1 release archive (standard library only)."""
 from __future__ import annotations
 
 import hashlib
@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 PACKAGE = f"MaxsunRgb-{VERSION}"
 STAGE_PARENT = ROOT / ".test-runs" / "package"
 STAGE = STAGE_PARENT / PACKAGE

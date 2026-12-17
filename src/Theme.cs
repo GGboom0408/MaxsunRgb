@@ -15,11 +15,13 @@ namespace MaxsunRgb
         public static readonly Color Surface = Color.FromArgb(17, 27, 47);
         public static readonly Color SurfaceRaised = Color.FromArgb(23, 36, 62);
         public static readonly Color SurfaceInset = Color.FromArgb(11, 19, 35);
-        public static readonly Color Border = Color.FromArgb(39, 55, 83);
-        public static readonly Color BorderSoft = Color.FromArgb(29, 43, 68);
+        public static readonly Color Border = Color.FromArgb(51, 70, 103);
+        public static readonly Color BorderSoft = Color.FromArgb(37, 54, 85);
         public static readonly Color TextPrimary = Color.FromArgb(243, 247, 255);
-        public static readonly Color TextSecondary = Color.FromArgb(157, 175, 202);
-        public static readonly Color TextMuted = Color.FromArgb(101, 122, 153);
+        // Secondary copy is intentionally brighter than the v1.1.0 palette:
+        // on the inset surfaces it now clears small-text contrast with headroom.
+        public static readonly Color TextSecondary = Color.FromArgb(188, 205, 230);
+        public static readonly Color TextMuted = Color.FromArgb(139, 161, 193);
         public static readonly Color Accent = Color.FromArgb(57, 215, 245);
         public static readonly Color AccentBlue = Color.FromArgb(82, 143, 255);
         public static readonly Color AccentViolet = Color.FromArgb(143, 119, 255);
@@ -28,10 +30,39 @@ namespace MaxsunRgb
         public static readonly Color Warning = Color.FromArgb(255, 193, 101);
         public static readonly Color Danger = Color.FromArgb(255, 112, 132);
 
-        private static readonly Dictionary<string, Font> FontCache = new Dictionary<string, Font>();
+        private const int FamilyUi = 0;
+        private const int FamilyLatin = 1;
+        private const int FamilyMono = 2;
+        private static readonly Dictionary<FontKey, Font> FontCache = new Dictionary<FontKey, Font>();
         private static readonly string UiFamilyName;
         private static readonly string LatinFamilyName;
         public static readonly float Scale;
+
+        private struct FontKey : IEquatable<FontKey>
+        {
+            public int Family;
+            public float Points;
+            public FontStyle Style;
+
+            public bool Equals(FontKey other)
+            {
+                return Family == other.Family && Points.Equals(other.Points) && Style == other.Style;
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is FontKey && Equals((FontKey)obj);
+            }
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = Family * 397 ^ Points.GetHashCode();
+                    return hash * 397 ^ (int)Style;
+                }
+            }
+        }
 
         static Theme()
         {
@@ -73,22 +104,27 @@ namespace MaxsunRgb
 
         public static Font Font(float points, FontStyle style = FontStyle.Regular)
         {
-            return GetFont(UiFamilyName, points, style);
+            return GetFont(FamilyUi, UiFamilyName, points, style);
         }
 
         public static Font Latin(float points, FontStyle style = FontStyle.Regular)
         {
-            return GetFont(LatinFamilyName, points, style);
+            return GetFont(FamilyLatin, LatinFamilyName, points, style);
         }
 
         public static Font Mono(float points)
         {
-            return GetFont("Consolas", points, FontStyle.Regular);
+            return GetFont(FamilyMono, "Consolas", points, FontStyle.Regular);
         }
 
-        private static Font GetFont(string family, float points, FontStyle style)
+        // Cached Fonts live for the lifetime of the process. Callers must never
+        // wrap them in using/Dispose; the lookup key is allocation-free.
+        private static Font GetFont(int familyId, string family, float points, FontStyle style)
         {
-            string key = family + "|" + points.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "|" + (int)style;
+            FontKey key = new FontKey();
+            key.Family = familyId;
+            key.Points = points;
+            key.Style = style;
             lock (FontCache)
             {
                 Font font;

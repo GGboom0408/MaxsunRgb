@@ -44,17 +44,29 @@ namespace MaxsunRgb
         public static byte[] EncodeRainbow(LedChannel channel, double baseHue, int percent, string order)
         {
             if (channel == null) throw new ArgumentNullException("channel");
-            order = LedColorOrder.Require(order);
             byte[] data = new byte[channel.PayloadLength];
-            int p = ClampPercent(percent);
-            if (p == 0) return data;
-            for (int i = 0; i < channel.LedCount; i++)
-            {
-                double hue = baseHue + (360.0 * i / channel.LedCount);
-                Color c = HsvToRgb(hue, 1.0, p / 100.0);
-                LedColorOrder.WritePixel(data, i * 3, c.R, c.G, c.B, order);
-            }
+            FillRainbow(data, channel.LedCount, baseHue, percent, order);
             return data;
+        }
+
+        /// <summary>Allocation-free rainbow encoder for a reusable channel buffer.</summary>
+        public static void FillRainbow(byte[] destination, int ledCount, double baseHue, int percent, string order)
+        {
+            if (destination == null) throw new ArgumentNullException("destination");
+            if (ledCount < 0 || destination.Length < ledCount * 3) throw new ArgumentException("缓冲区过短。");
+            order = LedColorOrder.Require(order);
+            int p = ClampPercent(percent);
+            if (p == 0)
+            {
+                Array.Clear(destination, 0, ledCount * 3);
+                return;
+            }
+            for (int i = 0; i < ledCount; i++)
+            {
+                double hue = baseHue + (360.0 * i / ledCount);
+                Color c = HsvToRgb(hue, 1.0, p / 100.0);
+                LedColorOrder.WritePixel(destination, i * 3, c.R, c.G, c.B, order);
+            }
         }
 
         /// <summary>
@@ -65,10 +77,19 @@ namespace MaxsunRgb
         public static byte[] EncodeLaneProbe(LedChannel channel, int lane, byte level)
         {
             if (channel == null) throw new ArgumentNullException("channel");
-            if (lane < 0 || lane > 2) throw new ArgumentOutOfRangeException("lane");
             byte[] data = new byte[channel.PayloadLength];
-            for (int i = 0; i < channel.LedCount; i++) data[i * 3 + lane] = level;
+            FillLaneProbe(data, channel.LedCount, lane, level);
             return data;
+        }
+
+        /// <summary>Overwrites a reusable buffer with one raw physical byte lane.</summary>
+        public static void FillLaneProbe(byte[] destination, int ledCount, int lane, byte level)
+        {
+            if (destination == null) throw new ArgumentNullException("destination");
+            if (ledCount < 0 || destination.Length < ledCount * 3) throw new ArgumentException("缓冲区过短。");
+            if (lane < 0 || lane > 2) throw new ArgumentOutOfRangeException("lane");
+            Array.Clear(destination, 0, ledCount * 3);
+            for (int i = 0; i < ledCount; i++) destination[i * 3 + lane] = level;
         }
 
         public static Color HsvToRgb(double hue, double saturation, double value)
@@ -104,7 +125,7 @@ namespace MaxsunRgb
     public sealed class LedFrame
     {
         public readonly LedChannel Channel;
-        public readonly string Order;
+        public string Order { get; private set; }
         public readonly byte[] Data;
 
         public LedFrame(LedChannel channel, string order, byte[] data)
@@ -116,6 +137,11 @@ namespace MaxsunRgb
                 throw new ArgumentException("帧长度与通道不匹配: " + channel.Name);
             Channel = channel;
             Data = data;
+        }
+
+        internal void SetOrder(string order)
+        {
+            Order = LedColorOrder.Require(order);
         }
     }
 
@@ -156,14 +182,39 @@ namespace MaxsunRgb
                     for (int i = 0; i < Math.Min(Selected.Length, fixedSelected.Length); i++) fixedSelected[i] = Selected[i];
                 Selected = fixedSelected;
             }
-            if (Orders == null) Orders = new string[LedChannel.All.Length];
-            string[] normalized = new string[LedChannel.All.Length];
-            for (int i = 0; i < normalized.Length; i++)
-                normalized[i] = LedColorOrder.Normalize(Orders[i], LightingSettings.DefaultOrderFor(i));
-            Orders = normalized;
+            if (Orders == null || Orders.Length != LedChannel.All.Length)
+            {
+                string[] fixedOrders = new string[LedChannel.All.Length];
+                if (Orders != null)
+                    for (int i = 0; i < Math.Min(Orders.Length, fixedOrders.Length); i++) fixedOrders[i] = Orders[i];
+                Orders = fixedOrders;
+            }
+            // Normalize in place: the worker calls this before every frame.
+            for (int i = 0; i < Orders.Length; i++)
+                Orders[i] = LedColorOrder.Normalize(Orders[i], LightingSettings.DefaultOrderFor(i));
             Brightness = FrameEncoder.ClampPercent(Brightness);
             if (Effect == LightingEffect.LaneProbe && (ProbeChannel < 0 || ProbeChannel >= LedChannel.All.Length))
                 Effect = LightingEffect.Static;
+        }
+
+        /// <summary>Copies every field into a preallocated destination without cloning.</summary>
+        internal void CopyTo(LightingPlan destination)
+        {
+            if (destination == null) throw new ArgumentNullException("destination");
+            destination.Effect = Effect;
+            destination.Color = Color;
+            destination.Brightness = Brightness;
+            destination.Selected[0] = Selected[0];
+            destination.Selected[1] = Selected[1];
+            destination.Selected[2] = Selected[2];
+            destination.Selected[3] = Selected[3];
+            destination.Orders[0] = Orders[0];
+            destination.Orders[1] = Orders[1];
+            destination.Orders[2] = Orders[2];
+            destination.Orders[3] = Orders[3];
+            destination.ProbeChannel = ProbeChannel;
+            destination.ProbeLane = ProbeLane;
+            destination.Revision = Revision;
         }
     }
 
@@ -230,6 +281,95 @@ namespace MaxsunRgb
                 frames.Add(new LedFrame(channel, order, data));
             }
             return frames;
+        }
+
+        /// <summary>
+        /// Real-time renderer: writes into four preallocated frames and buffers.
+        /// The bytes and orders match Build(plan, elapsedMilliseconds), but the
+        /// steady-state call allocates nothing.
+        /// </summary>
+        public static void RenderInto(LightingPlan plan, double elapsedMilliseconds, LedFrame[] destination)
+        {
+            if (plan == null) throw new ArgumentNullException("plan");
+            if (destination == null) throw new ArgumentNullException("destination");
+            if (destination.Length != LedChannel.All.Length) throw new ArgumentException("需要四个预分配通道帧。", "destination");
+            for (int i = 0; i < destination.Length; i++)
+            {
+                LedFrame frame = destination[i];
+                if (frame == null || frame.Channel != LedChannel.Get(i) || frame.Data == null)
+                    throw new ArgumentException("帧缓冲与通道不匹配。", "destination");
+            }
+            plan.Normalize();
+            if (plan.Effect == LightingEffect.LaneProbe)
+            {
+                for (int i = 0; i < destination.Length; i++)
+                {
+                    LedFrame frame = destination[i];
+                    frame.SetOrder("RGB");
+                    if (i == plan.ProbeChannel)
+                        FrameEncoder.FillLaneProbe(frame.Data, frame.Channel.LedCount, plan.ProbeLane, 0xFF);
+                    else
+                        Array.Clear(frame.Data, 0, frame.Data.Length);
+                }
+                return;
+            }
+
+            int breathingLevel = 0;
+            if (plan.Effect == LightingEffect.Breathing)
+            {
+                double seconds = elapsedMilliseconds / 1000.0;
+                double wave = 0.10 + 0.90 * (0.5 - 0.5 * Math.Cos(2.0 * Math.PI * seconds / BreathPeriodSeconds));
+                breathingLevel = (int)Math.Round(plan.Brightness * wave, MidpointRounding.AwayFromZero);
+            }
+            double rainbowHue = (elapsedMilliseconds / 1000.0 * RainbowDegreesPerSecond) % 360.0;
+            for (int i = 0; i < destination.Length; i++)
+            {
+                LedFrame frame = destination[i];
+                string order = plan.Orders[i];
+                frame.SetOrder(order);
+                if (!plan.Selected[i] || plan.Effect == LightingEffect.Off)
+                {
+                    Array.Clear(frame.Data, 0, frame.Data.Length);
+                    continue;
+                }
+                switch (plan.Effect)
+                {
+                    case LightingEffect.Breathing:
+                        FrameEncoder.FillSolid(frame.Data, frame.Channel.LedCount, plan.Color, breathingLevel, order);
+                        break;
+                    case LightingEffect.Rainbow:
+                        FrameEncoder.FillRainbow(frame.Data, frame.Channel.LedCount, rainbowHue, plan.Brightness, order);
+                        break;
+                    default:
+                        FrameEncoder.FillSolid(frame.Data, frame.Channel.LedCount, plan.Color, plan.Brightness, order);
+                        break;
+                }
+            }
+        }
+    }
+
+    /// <summary>Four channel frames and their byte buffers, allocated once per worker.</summary>
+    public sealed class LightingFrameBuffer
+    {
+        private readonly LedFrame[] _frames;
+        private readonly List<LedFrame> _view;
+
+        public LightingFrameBuffer()
+        {
+            _frames = new LedFrame[LedChannel.All.Length];
+            for (int i = 0; i < _frames.Length; i++)
+            {
+                LedChannel channel = LedChannel.Get(i);
+                _frames[i] = new LedFrame(channel, LightingSettings.DefaultOrderFor(i), new byte[channel.PayloadLength]);
+            }
+            _view = new List<LedFrame>(_frames);
+        }
+
+        public IList<LedFrame> View { get { return _view; } }
+
+        public void Render(LightingPlan plan, double elapsedMilliseconds)
+        {
+            LightingRenderer.RenderInto(plan, elapsedMilliseconds, _frames);
         }
     }
 }

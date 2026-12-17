@@ -111,11 +111,13 @@ namespace MaxsunRgb
             }
         }
 
-        private LightingPlan CurrentPlan()
+        private bool CopyCurrentPlan(LightingPlan destination)
         {
             lock (_gate)
             {
-                return _plan == null ? null : _plan.Clone();
+                if (_plan == null) return false;
+                _plan.CopyTo(destination);
+                return true;
             }
         }
 
@@ -150,6 +152,14 @@ namespace MaxsunRgb
             DateTime nextConnectAttempt = DateTime.MinValue;
             string lastConnectError = null;
             bool everOpened = false;
+            // Worker-owned reusable state. The UI still publishes immutable
+            // snapshots; the worker copies the latest snapshot into these
+            // objects and never allocates frames or lists on the 20 Hz path.
+            LightingPlan targetPlan = new LightingPlan();
+            LightingFrameBuffer frameBuffer = new LightingFrameBuffer();
+            bool[] wanted = new bool[LedChannel.All.Length];
+            List<LedFrame> send = new List<LedFrame>(LedChannel.All.Length);
+            WaitHandle[] waitHandles = new WaitHandle[] { _stop, _wake };
             // Outputs whose state has been written since the last connection.
             // Unknown on open, so the first batch after connecting always writes
             // every output once; afterwards only active and newly disabled
@@ -161,7 +171,7 @@ namespace MaxsunRgb
                 while (true)
                 {
                     DateTime now = DateTime.UtcNow;
-                    LightingPlan peek = CurrentPlan();
+                    bool hasPlan = CopyCurrentPlan(targetPlan);
                     bool forcePeek;
                     bool wantPeek;
                     lock (_gate)
@@ -178,22 +188,22 @@ namespace MaxsunRgb
                     {
                         timeout = nextConnectAttempt <= now ? 0 : (int)Math.Min(1000, Math.Ceiling((nextConnectAttempt - now).TotalMilliseconds));
                     }
-                    else if (peek == null)
+                    else if (!hasPlan)
                     {
                         timeout = 1000;
                     }
                     else
                     {
-                        if (activeRevision != peek.Revision)
+                        if (activeRevision != targetPlan.Revision)
                         {
-                            activeRevision = peek.Revision;
+                            activeRevision = targetPlan.Revision;
                             activeStart = now;
                             due = now;
                         }
                         timeout = due <= now ? 0 : (int)Math.Min(1000, Math.Ceiling((due - now).TotalMilliseconds));
                     }
 
-                    int signal = WaitHandle.WaitAny(new WaitHandle[] { _stop, _wake }, timeout);
+                    int signal = WaitHandle.WaitAny(waitHandles, timeout);
                     if (signal == 0) break;
                     if (_disposed) break;
                     now = DateTime.UtcNow;
@@ -259,8 +269,8 @@ namespace MaxsunRgb
 
                     if (!controller.Connected) continue;
 
-                    LightingPlan plan = CurrentPlan();
-                    if (plan == null) continue;
+                    if (!CopyCurrentPlan(targetPlan)) continue;
+                    LightingPlan plan = targetPlan;
                     if (activeRevision != plan.Revision)
                     {
                         activeRevision = plan.Revision;
@@ -272,10 +282,9 @@ namespace MaxsunRgb
 
                     double elapsed = (now - activeStart).TotalMilliseconds;
                     bool animated = plan.Effect == LightingEffect.Breathing || plan.Effect == LightingEffect.Rainbow;
-                    List<LedFrame> frames;
                     try
                     {
-                        frames = LightingRenderer.Build(plan, elapsed);
+                        frameBuffer.Render(plan, elapsed);
                     }
                     catch (Exception ex)
                     {
@@ -284,16 +293,17 @@ namespace MaxsunRgb
                         continue;
                     }
 
-                    bool[] wanted = new bool[LedChannel.All.Length];
                     if (plan.Effect == LightingEffect.LaneProbe)
                     {
+                        Array.Clear(wanted, 0, wanted.Length);
                         wanted[plan.ProbeChannel] = true;
                     }
                     else
                     {
                         for (int i = 0; i < wanted.Length; i++) wanted[i] = plan.Selected[i];
                     }
-                    List<LedFrame> send = new List<LedFrame>();
+                    IList<LedFrame> frames = frameBuffer.View;
+                    send.Clear();
                     for (int i = 0; i < frames.Count; i++)
                     {
                         int index = frames[i].Channel.Index;
@@ -358,7 +368,7 @@ namespace MaxsunRgb
             }
         }
 
-        private static string Describe(LightingPlan plan, List<LedFrame> frames)
+        private static string Describe(LightingPlan plan, IList<LedFrame> frames)
         {
             StringBuilder sb = new StringBuilder();
             if (plan.Effect == LightingEffect.LaneProbe)

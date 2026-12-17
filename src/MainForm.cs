@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace MaxsunRgb
 {
     /// <summary>
-    /// v1.1.0 control surface. Every widget edits one settings snapshot; a
+    /// v1.1 control surface. Every widget edits one settings snapshot; a
     /// single runtime worker serialises all hardware I/O. No button or paint
     /// handler talks to the controller directly.
     /// </summary>
@@ -102,7 +102,7 @@ namespace MaxsunRgb
             ClientSize = Theme.R(0, 0, 1060, 790).Size;
             BackColor = Theme.Background;
             ForeColor = Theme.TextPrimary;
-            Font = Theme.Font(9f, FontStyle.Regular);
+            Font = Theme.Font(9.25f, FontStyle.Regular);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             MinimizeBox = true;
@@ -125,7 +125,7 @@ namespace MaxsunRgb
             Controls.Add(_btnConnect);
 
             _lblChannelsTitle.Text = "灯光通道";
-            _lblChannelsTitle.Font = Theme.Font(13.5f, FontStyle.Bold);
+            _lblChannelsTitle.Font = Theme.Font(14.5f, FontStyle.Bold);
             _lblChannelsTitle.ForeColor = Theme.TextPrimary;
             _lblChannelsTitle.BackColor = Theme.Background;
             _lblChannelsTitle.AutoSize = false;
@@ -134,7 +134,7 @@ namespace MaxsunRgb
             Controls.Add(_lblChannelsTitle);
 
             _lblChannelsHint.Text = "逐路校色  ·  可独立开关";
-            _lblChannelsHint.Font = Theme.Font(8.5f, FontStyle.Regular);
+            _lblChannelsHint.Font = Theme.Font(9.25f, FontStyle.Regular);
             _lblChannelsHint.ForeColor = Theme.TextMuted;
             _lblChannelsHint.BackColor = Theme.Background;
             _lblChannelsHint.AutoSize = false;
@@ -159,7 +159,7 @@ namespace MaxsunRgb
                 Theme.R(32, 711, 160, 38).Width, Theme.R(32, 711, 160, 38).Height);
             Controls.Add(_btnCalibrate);
 
-            _btnAutostart.Font = Theme.Font(9f, FontStyle.Bold);
+            _btnAutostart.Font = Theme.Font(10f, FontStyle.Bold);
             _btnAutostart.SetBounds(Theme.R(202, 711, 160, 38).X, Theme.R(202, 711, 160, 38).Y,
                 Theme.R(202, 711, 160, 38).Width, Theme.R(202, 711, 160, 38).Height);
             Controls.Add(_btnAutostart);
@@ -172,17 +172,17 @@ namespace MaxsunRgb
                 Theme.R(386, 328, 642, 250).Width, Theme.R(386, 328, 642, 250).Height);
             Controls.Add(_controlsCard);
 
-            Label modeTitle = MakeLabel("灯效模式", 10.5f, FontStyle.Bold, Theme.TextPrimary, Theme.Surface);
+            Label modeTitle = MakeLabel("灯效模式", 11.25f, FontStyle.Bold, Theme.TextPrimary, Theme.Surface);
             Rectangle modeLabelBounds = Theme.R(24, 24, 140, 22);
             modeTitle.SetBounds(modeLabelBounds.X, modeLabelBounds.Y, modeLabelBounds.Width, modeLabelBounds.Height);
             _controlsCard.Controls.Add(modeTitle);
 
-            _tabs.Font = Theme.Font(9.5f, FontStyle.Regular);
+            _tabs.Font = Theme.Font(10.25f, FontStyle.Regular);
             Rectangle tabBounds = Theme.R(24, 50, 594, 40);
             _tabs.SetBounds(tabBounds.X, tabBounds.Y, tabBounds.Width, tabBounds.Height);
             _controlsCard.Controls.Add(_tabs);
 
-            Label brightnessTitle = MakeLabel("亮度", 10.5f, FontStyle.Bold, Theme.TextPrimary, Theme.Surface);
+            Label brightnessTitle = MakeLabel("亮度", 11.25f, FontStyle.Bold, Theme.TextPrimary, Theme.Surface);
             Rectangle brightnessBounds = Theme.R(24, 108, 120, 22);
             brightnessTitle.SetBounds(brightnessBounds.X, brightnessBounds.Y, brightnessBounds.Width, brightnessBounds.Height);
             _controlsCard.Controls.Add(brightnessTitle);
@@ -191,7 +191,7 @@ namespace MaxsunRgb
             _lblBrightnessValue.AutoSize = false;
             _lblBrightnessValue.BackColor = Theme.Surface;
             _lblBrightnessValue.ForeColor = Theme.Accent;
-            _lblBrightnessValue.Font = Theme.Font(10.5f, FontStyle.Bold);
+            _lblBrightnessValue.Font = Theme.Font(11.25f, FontStyle.Bold);
             _lblBrightnessValue.TextAlign = ContentAlignment.MiddleRight;
             Rectangle valueBounds = Theme.R(518, 108, 100, 22);
             _lblBrightnessValue.SetBounds(valueBounds.X, valueBounds.Y, valueBounds.Width, valueBounds.Height);
@@ -214,8 +214,8 @@ namespace MaxsunRgb
             _lblControlHint.Text = "调节后自动同步到灯光";
             _lblControlHint.AutoSize = false;
             _lblControlHint.BackColor = Theme.Surface;
-            _lblControlHint.ForeColor = Theme.TextMuted;
-            _lblControlHint.Font = Theme.Font(8.75f, FontStyle.Regular);
+            _lblControlHint.ForeColor = Theme.TextSecondary;
+            _lblControlHint.Font = Theme.Font(9.25f, FontStyle.Regular);
             _lblControlHint.TextAlign = ContentAlignment.MiddleLeft;
             Rectangle hintBounds = Theme.R(212, 194, 380, 38);
             _lblControlHint.SetBounds(hintBounds.X, hintBounds.Y, hintBounds.Width, hintBounds.Height);
@@ -229,12 +229,12 @@ namespace MaxsunRgb
             _lblLogTitle.AutoSize = false;
             _lblLogTitle.BackColor = Theme.Surface;
             _lblLogTitle.ForeColor = Theme.TextPrimary;
-            _lblLogTitle.Font = Theme.Font(10.5f, FontStyle.Bold);
+            _lblLogTitle.Font = Theme.Font(11.5f, FontStyle.Bold);
             Rectangle logTitleBounds = Theme.R(24, 15, 180, 24);
             _lblLogTitle.SetBounds(logTitleBounds.X, logTitleBounds.Y, logTitleBounds.Width, logTitleBounds.Height);
             _logCard.Controls.Add(_lblLogTitle);
 
-            _btnClear.Font = Theme.Font(8.75f, FontStyle.Bold);
+            _btnClear.Font = Theme.Font(9.25f, FontStyle.Bold);
             Rectangle clearBounds = Theme.R(554, 12, 64, 28);
             _btnClear.SetBounds(clearBounds.X, clearBounds.Y, clearBounds.Width, clearBounds.Height);
             _logCard.Controls.Add(_btnClear);
@@ -247,8 +247,8 @@ namespace MaxsunRgb
             _logBox.ReadOnly = true;
             _logBox.BorderStyle = BorderStyle.None;
             _logBox.BackColor = Theme.SurfaceInset;
-            _logBox.ForeColor = Color.FromArgb(166, 186, 216);
-            _logBox.Font = Theme.Mono(8.25f);
+            _logBox.ForeColor = Color.FromArgb(186, 203, 226);
+            _logBox.Font = Theme.Mono(9f);
             _logBox.WordWrap = true;
             // The native Windows scrollbar is bright and clashes with the dark panel.
             // Multiline TextBox still supports the wheel and keyboard; the log
@@ -717,10 +717,10 @@ namespace MaxsunRgb
             _trayMenu.BackColor = Theme.SurfaceRaised;
             _trayMenu.ForeColor = Theme.TextPrimary;
             _trayMenu.Renderer = new NightMenuRenderer();
-            _trayMenu.Font = Theme.Font(9.5f, FontStyle.Regular);
+            _trayMenu.Font = Theme.Font(10f, FontStyle.Regular);
             _trayMenu.ShowImageMargin = false;
             ToolStripMenuItem open = new ToolStripMenuItem("打开控制面板");
-            open.Font = Theme.Font(9.5f, FontStyle.Bold);
+            open.Font = Theme.Font(10f, FontStyle.Bold);
             open.ForeColor = Theme.TextPrimary;
             open.Click += delegate { ShowFromTray(); };
             ToolStripMenuItem exit = new ToolStripMenuItem("退出 MaxsunRgb");

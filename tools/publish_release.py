@@ -1,4 +1,4 @@
-"""Publish v1.1.0 through the GitHub API. Token comes only from GH_TOKEN.
+"""Publish v1.1.1 through the GitHub API. Token comes only from GH_TOKEN.
 
 The script verifies the remote branch precondition, uploads the complete
 tracked source tree as Git objects, advances main without force, creates the
@@ -20,13 +20,13 @@ ROOT = Path(__file__).resolve().parents[1]
 OWNER = os.environ.get("GITHUB_OWNER", "GGboom0408")
 REPO = "MaxsunRgb"
 API = f"https://api.github.com/repos/{OWNER}/{REPO}"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 TAG = f"v{VERSION}"
 PACKAGE = f"MaxsunRgb-{VERSION}.zip"
 ARCHIVE = ROOT / "dist" / PACKAGE
 NOTES = ROOT / "docs" / f"release-notes-{TAG}.md"
 STATE = ROOT / ".test-runs" / "publish-state.json"
-EXPECTED_HEAD = "bdd0861c4c3e8404b1dd1e3c5ceb2371387e1e97"
+EXPECTED_HEAD = "a033d1dae004fb44dac99aa1b5cc7476e9ba7de6"
 TOKEN = os.environ["GH_TOKEN"]
 
 
@@ -120,11 +120,11 @@ def main() -> int:
         st, body, _ = call("POST", f"{API}/git/trees", {"tree": entries})
         new_tree = json.loads(need(st, body, "POST full tree"))["sha"]
         message = (
-            "v1.1.0: 逐路色序校准与灯控界面重构\n\n"
-            "- 四路独立色序/校准状态，移除全局色序与跨通道广播提交\n"
-            "- 重建运行时、渲染器、WinForms 深色界面与逐路校准向导\n"
-            "- 统一 CLI、v1 配置迁移、假设备回归、图标版本资源与文档\n"
-            "- 发布构建 v1.1.0；真实灯带端到端验收需在用户主机完成\n"
+            "v1.1.1: 降低后台灯效分配并提高界面可读性\n\n"
+            "- 渲染器/控制器复用帧与待写块缓冲，清除热路径临时对象和诊断字符串分配\n"
+            "- 新增逐字节等价、渲染零分配与控制器刷新零分配回归，共13组通过\n"
+            "- 放大并按角色缓存字体，改进日志/提示可读性；协议、输出字节、配置格式不变\n"
+            "- 更新版本、文档、125% DPI 实机预览与发布包；真实灯带仍由用户本地验收\n"
         )
         st, body, _ = call("POST", f"{API}/git/commits", {"message": message, "tree": new_tree, "parents": [head]})
         target_commit = json.loads(need(st, body, "POST commit"))["sha"]
@@ -143,7 +143,16 @@ def main() -> int:
     if json.loads(need(st, body, "GET main after commit"))["object"]["sha"] != target_commit:
         raise RuntimeError("main readback differs from published commit")
     # Verify key bytes in the remote commit, not just the local working copy.
-    for rel in ("README.md", "src/LightingRuntime.cs", "tests/VerificationRuntime.cs", "docs/screenshot-main.png"):
+    for rel in (
+        "README.md",
+        "src/FrameEncoder.cs",
+        "src/LedController.cs",
+        "tests/VerificationAllocation.cs",
+        "docs/VERIFICATION.md",
+        "docs/release-notes-v1.1.1.md",
+        "docs/screenshot-main.png",
+        "tools/package_release.py",
+    ):
         st, body, _ = call("GET", f"{API}/contents/{rel}?ref={target_commit}")
         remote_data = base64.b64decode(json.loads(need(st, body, "GET remote " + rel))["content"])
         if hashlib.sha256(remote_data).hexdigest() != hashlib.sha256((ROOT / rel).read_bytes()).hexdigest():
@@ -155,7 +164,7 @@ def main() -> int:
         release_payload = {
             "tag_name": TAG,
             "target_commitish": target_commit,
-            "name": f"MaxsunRgb v{VERSION} · 逐路校色与全新界面",
+            "name": f"MaxsunRgb v{VERSION} · 更轻的后台灯效与更清晰的界面",
             "body": NOTES.read_text("utf-8"),
             "draft": False,
             "prerelease": False,

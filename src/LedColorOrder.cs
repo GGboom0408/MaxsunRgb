@@ -29,6 +29,7 @@ namespace MaxsunRgb
 
         public static string Normalize(string value, string fallback)
         {
+            if (IsValid(value)) return value;
             string upper = (value ?? String.Empty).Trim().ToUpperInvariant();
             if (IsValid(upper)) return upper;
             if (IsValid(fallback)) return fallback;
@@ -37,6 +38,7 @@ namespace MaxsunRgb
 
         public static string Require(string value)
         {
+            if (IsValid(value)) return value;
             string upper = (value ?? String.Empty).Trim().ToUpperInvariant();
             if (!IsValid(upper))
                 throw new ArgumentException("无效色序 \"" + (value ?? "") + "\"，应为 RGB、RBG、GRB、GBR、BRG、BGR 之一。");
