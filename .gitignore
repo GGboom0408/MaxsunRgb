@@ -4,6 +4,8 @@ dist/
 *.zip
 *.pdb
 *.obj
+.test-runs/
+*-ui-try.exe
 
 # IDE
 .vs/

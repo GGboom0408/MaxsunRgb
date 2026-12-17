@@ -1,134 +1,250 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
-using System.Windows.Forms;
 
 namespace MaxsunRgb
 {
-    // ---------------------------------------------------------------------
-    // 协议执行器
-    // ---------------------------------------------------------------------
-    public sealed class LedController : IDisposable
+    /// <summary>
+    /// Serialized, checked transport for the ENE controller. A batch stages every
+    /// channel's LED RAM first and then commits each selected channel through its
+    /// own register block. It never broadcasts a strobe to an unselected output.
+    /// </summary>
+    public sealed class LedController : ILedDevice
     {
-        WinUsbDevice _dev;
-        public Action<string> Log = delegate { };
-
-        // 硬件色序：物理灯珠的通道排列。硬件按此顺序解释我们写入的三个字节。
-        // 实测本机（MS-B760M GAMING WIFI ACE D4）为 RBG（绿、蓝互换），
-        // 其它主板可改为 RGB / GRB / RBG / BGR / GBR / BRG。
-        public static string ColorOrder = "RBG";
-
-        /// <summary>按当前色序把 (r,g,b) 写入 dst[offset..offset+2]。</summary>
-        public static void WriteColor(byte[] dst, int offset, byte r, byte g, byte b)
+        /// <summary>Transfer granularity used by the independently tested ENE driver.</summary>
+        public const int TransferChunkBytes = 96;
+        private static readonly ushort[] HandshakeRegisters =
         {
-            string o = (ColorOrder ?? "RGB").ToUpperInvariant();
-            for (int i = 0; i < 3; i++)
+            0xB500, 0x4000, 0x4001, 0x0244, 0xE0A1, 0xE7A1,
+            0xE0A2, 0xE0A4, 0xE0A6, 0xE0A8, 0xE0AA
+        };
+
+        private readonly object _gate = new object();
+        private readonly Func<ILedTransport> _factory;
+        private ILedTransport _device;
+        private bool _disposed;
+
+        public Action<string> Log { get; set; }
+        /// <summary>Hardware settle delay after a commit. Tests may set this to zero.</summary>
+        public int SettleMilliseconds = 12;
+
+        public LedController() : this(delegate { return new WinUsbDevice(); }) { }
+
+        public LedController(Func<ILedTransport> factory)
+        {
+            if (factory == null) throw new ArgumentNullException("factory");
+            _factory = factory;
+        }
+
+        public bool Connected
+        {
+            get
             {
-                char c = i < o.Length ? o[i] : "RGB"[i];
-                dst[offset + i] = c == 'R' ? r : (c == 'G' ? g : b);
+                lock (_gate) return _device != null && _device.IsOpen;
             }
         }
 
-        public bool Connected { get { return _dev != null && _dev.IsOpen; } }
-        public string DevicePath { get { return _dev == null ? null : _dev.Path; } }
-
-        public bool Connect()
+        public string DevicePath
         {
-            Disconnect();
-            WinUsbDevice.Trace = Log;
-            var d = new WinUsbDevice();
-            string err;
-            if (!d.Open(out err))
+            get
             {
-                Log("打开设备失败: " + err);
-                return false;
+                lock (_gate) return _device == null ? null : _device.Path;
             }
-            _dev = d;
-            Log("已连接: " + d.Path);
-            return true;
+        }
+
+        public bool Connect(out string error)
+        {
+            lock (_gate)
+            {
+                error = null;
+                if (_disposed) { error = "控制器对象已释放。"; return false; }
+                if (_device != null && _device.IsOpen) return true;
+                CloseDevice();
+                ILedTransport candidate = null;
+                try
+                {
+                    candidate = _factory();
+                    string openError;
+                    if (!candidate.Open(out openError))
+                    {
+                        error = openError ?? "无法打开控制器。";
+                        candidate.Dispose();
+                        return false;
+                    }
+                    _device = candidate;
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    if (candidate != null) { try { candidate.Dispose(); } catch { } }
+                    error = "连接控制器时发生异常: " + ex.Message;
+                    return false;
+                }
+            }
         }
 
         public void Disconnect()
         {
-            if (_dev != null) { _dev.Dispose(); _dev = null; }
+            lock (_gate) CloseDevice();
         }
 
-        public void Dispose() { Disconnect(); }
-
-        public void DumpRegisters()
+        private void CloseDevice()
         {
-            if (!Connected) return;
-            Log("--- 寄存器快照 ---");
-            foreach (var r in new ushort[] { 0x4000, 0x4001, 0x0244, 0xE7A1 })
+            if (_device != null)
             {
-                var v = _dev.Read(r, 1);
-                Log(string.Format("  0x{0:X4} = {1}", r, v == null ? "<读失败>" : BitConverter.ToString(v)));
-            }
-            foreach (var r in new ushort[] { 0xE0A2, 0xE0A4, 0xE0A6, 0xE0A8, 0xE0AA })
-            {
-                var v = _dev.Read(r, 2);
-                Log(string.Format("  0x{0:X4} = {1}", r, v == null ? "<读失败>" : BitConverter.ToString(v)));
+                try { _device.Dispose(); } catch { }
+                _device = null;
             }
         }
 
-        /// <summary>把纯色写入某通道（brightness 为 0-100 百分比，按比例缩放 RGB；亮度寄存器固定写 0，与原厂插件一致）</summary>
-        public bool ApplySolid(LedChannel ch, Color color, int percent)
+        private static byte[] Single(byte value)
         {
-            if (!Connected) return false;
-            percent = Math.Max(0, Math.Min(100, percent));
-            double k = percent / 100.0;
-            byte r = (byte)(color.R * k), g = (byte)(color.G * k), b = (byte)(color.B * k);
-
-            var data = new byte[ch.LedCount * 3];
-            for (int i = 0; i < ch.LedCount; i++) WriteColor(data, i * 3, r, g, b);
-            return ApplyFrame(ch, data, 0);
+            return new byte[] { value };
         }
 
-        // 原厂插件的 readCommitLongPacket
-        void ReadCommitLong()
+        private bool RegisterWrite(ushort address, byte[] data, string what)
         {
-            var v = _dev.Read(0xB500, 5);
-            foreach (var r in new ushort[] { 0x4000, 0x4001, 0x0244, 0xE0A1, 0xE7A1 }) _dev.Read(r, 1);
-            foreach (var r in new ushort[] { 0xE0A2, 0xE0A4, 0xE0A6, 0xE0A8, 0xE0AA }) _dev.Read(r, 2);
+            if (_device.Write(address, data)) return true;
+            string detail = _device.LastError;
+            RaiseLog("写入失败 [" + what + "] @0x" + address.ToString("X4") + "：" + (String.IsNullOrEmpty(detail) ? "设备未返回成功。" : detail));
+            return false;
         }
 
-        bool WriteChecked(ushort reg, byte[] data)
+        private byte[] RegisterRead(ushort address, int length, string what)
         {
-            uint t;
-            bool ok = _dev.Control(0x40, 0x80, 0, reg, data, out t);
-            if (!ok || t != data.Length)
+            byte[] result = _device.Read(address, length);
+            if (result != null && result.Length == length) return result;
+            string detail = _device.LastError;
+            RaiseLog("读取失败 [" + what + "] @0x" + address.ToString("X4") + "：" + (String.IsNullOrEmpty(detail) ? "设备返回空数据。" : detail));
+            return null;
+        }
+
+        private void RaiseLog(string message)
+        {
+            Action<string> handler = Log;
+            if (handler != null)
             {
-                Log(string.Format("写 0x{0:X4} 失败: ok={1} transferred={2}/{3}", reg, ok, t, data.Length));
-                return false;
+                try { handler(message); } catch { }
             }
-            return true;
         }
 
-        /// <summary>写入一帧 LED 数据并提交（严格照 Maxsun_ENE_Chip_6k7750.js 的顺序）</summary>
-        public bool ApplyFrame(LedChannel ch, byte[] rgbData, int brightnessReg)
+        private static void ValidateFrames(IList<LedFrame> frames)
         {
-            if (!Connected) return false;
-            ReadCommitLong();                       // 每帧前读一次
-            _dev.Read(0xE0A2, 8);                   // readCommitPacket
-            if (!WriteChecked(ch.Addr, rgbData)) return false;
-            WriteChecked(ch.Mode, new byte[] { 0x01 });
-            WriteChecked(ch.Speed, new byte[] { 0x00 });
-            WriteChecked(ch.Direction, new byte[] { 0x00 });
-            WriteChecked(ch.Brightness, new byte[] { (byte)brightnessReg }); // 原厂固定 0x00
-            WriteChecked(ch.Commit, new byte[] { 0x01 });
-            foreach (var r in LedChannel.CommitPackets) WriteChecked(r, new byte[] { 0x01 });
-            Thread.Sleep(12);
-            return true;
+            if (frames == null) throw new ArgumentNullException("frames");
+            bool[] used = new bool[LedChannel.All.Length];
+            for (int i = 0; i < frames.Count; i++)
+            {
+                LedFrame frame = frames[i];
+                if (frame == null || frame.Channel == null) throw new ArgumentException("帧列表包含空项。");
+                int index = frame.Channel.Index;
+                if (index < 0 || index >= used.Length || !Object.ReferenceEquals(frame.Channel, LedChannel.All[index]))
+                    throw new ArgumentException("未知的通道定义。");
+                if (used[index]) throw new ArgumentException("同一批次不能重复提交通道: " + frame.Channel.Name);
+                used[index] = true;
+                if (frame.Data == null || frame.Data.Length != frame.Channel.PayloadLength)
+                    throw new ArgumentException("帧长度与通道不匹配: " + frame.Channel.Name);
+                LedColorOrder.Require(frame.Order);
+            }
         }
 
-        public bool TurnOff(LedChannel ch)
+        /// <summary>
+        /// Writes an already encoded batch. Returns true only if every handshake,
+        /// payload chunk, configuration register and commit was acknowledged.
+        /// </summary>
+        public bool WriteFrames(IList<LedFrame> frames)
         {
-            return ApplySolid(ch, Color.Black, 0);
+            if (frames == null) throw new ArgumentNullException("frames");
+            ValidateFrames(frames);
+            lock (_gate)
+            {
+                if (_disposed) { RaiseLog("控制器对象已释放。"); return false; }
+                if (_device == null || !_device.IsOpen)
+                {
+                    RaiseLog("控制器尚未连接。");
+                    return false;
+                }
+                if (frames.Count == 0) return true;
+
+                // Handshake once per batch, as in the vendor plugin's render loop.
+                foreach (ushort register in HandshakeRegisters)
+                {
+                    int length = register == 0xE0A2 || register == 0xE0A4 || register == 0xE0A6 ||
+                                 register == 0xE0A8 || register == 0xE0AA ? 2 : (register == 0xB500 ? 5 : 1);
+                    if (RegisterRead(register, length, "握手") == null) return false;
+                }
+
+                // Phase 1: stage all LED RAM. No output is latched during this phase.
+                for (int i = 0; i < frames.Count; i++)
+                {
+                    LedFrame frame = frames[i];
+                    if (RegisterRead(0xE0A2, 8, "帧同步/" + frame.Channel.Name) == null) return false;
+                    int offset = 0;
+                    while (offset < frame.Data.Length)
+                    {
+                        int count = Math.Min(TransferChunkBytes, frame.Data.Length - offset);
+                        byte[] chunk = new byte[count];
+                        Buffer.BlockCopy(frame.Data, offset, chunk, 0, count);
+                        ushort address = (ushort)(frame.Channel.LedAddress + offset);
+                        if (!RegisterWrite(address, chunk, frame.Channel.Name + " 像素 " + offset + ".." + (offset + count - 1))) return false;
+                        offset += count;
+                    }
+                }
+
+                // Phase 2: program non-latching timing/mode registers on selected channels only.
+                for (int i = 0; i < frames.Count; i++)
+                {
+                    LedChannel ch = frames[i].Channel;
+                    if (!RegisterWrite(ch.ModeAddress, Single(0x01), ch.Name + " 模式")) return false;
+                    if (!RegisterWrite(ch.SpeedAddress, Single(0x00), ch.Name + " 速度")) return false;
+                    if (!RegisterWrite(ch.DirectionAddress, Single(0x00), ch.Name + " 方向")) return false;
+                    if (!RegisterWrite(ch.BrightnessAddress, Single(0x00), ch.Name + " 硬件亮度")) return false;
+                }
+
+                // Phase 3: per-channel commit. No legacy four-port broadcast is sent.
+                for (int i = 0; i < frames.Count; i++)
+                {
+                    LedChannel ch = frames[i].Channel;
+                    if (!RegisterWrite(ch.CommitAddress, Single(0x01), ch.Name + " 提交")) return false;
+                }
+
+                int settle = SettleMilliseconds;
+                if (settle > 0) Thread.Sleep(settle);
+                return true;
+            }
+        }
+
+        /// <summary>Convenience for CLI/tests: encodes and applies one solid channel.</summary>
+        public bool ApplySolid(int channelIndex, Color color, int percent, string order)
+        {
+            LedChannel channel = LedChannel.Get(channelIndex);
+            LedFrame frame = new LedFrame(channel, order, FrameEncoder.EncodeSolid(channel, color, percent, order));
+            return WriteFrames(new List<LedFrame> { frame });
+        }
+
+        public bool TurnOff(int channelIndex, string order)
+        {
+            return ApplySolid(channelIndex, Color.Black, 0, order);
+        }
+
+        /// <summary>Diagnostic register read, serialized with frame writes.</summary>
+        public byte[] ReadRegister(ushort register, int length)
+        {
+            lock (_gate)
+            {
+                if (_device == null || !_device.IsOpen) return null;
+                return _device.Read(register, length);
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                CloseDevice();
+            }
         }
     }
 }

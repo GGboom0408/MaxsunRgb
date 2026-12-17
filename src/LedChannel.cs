@@ -1,38 +1,59 @@
 using System;
-using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
-using System.Windows.Forms;
 
 namespace MaxsunRgb
 {
-    // ---------------------------------------------------------------------
-    // 通道定义（来源: Maxsun_ENE_Chip_6k7750.js）
-    // ---------------------------------------------------------------------
+    /// <summary>Fixed controller layout for the ENE 0CF2:7750 implementation.</summary>
     public sealed class LedChannel
     {
-        public string Name;
-        public ushort Addr;
-        public ushort Commit;
-        public ushort Mode;
-        public ushort Speed;
-        public ushort Direction;
-        public ushort Brightness;
-        public int LedCount;
+        public readonly int Index;
+        public readonly string Code;
+        public readonly string Name;
+        public readonly string Subtitle;
+        public readonly bool Addressable;
+        public readonly ushort LedAddress;
+        public readonly ushort CommitAddress;
+        public readonly ushort ModeAddress;
+        public readonly ushort SpeedAddress;
+        public readonly ushort DirectionAddress;
+        public readonly ushort BrightnessAddress;
+        public readonly int LedCount;
 
-        public static readonly LedChannel[] All = new[]
+        private LedChannel(int index, string code, string name, string subtitle, bool addressable,
+            ushort ledAddress, ushort commitAddress, ushort modeAddress, ushort speedAddress,
+            ushort directionAddress, ushort brightnessAddress, int ledCount)
         {
-            new LedChannel { Name = "ARGB 通道 1 (主板)", Addr = 0xE300, Commit = 0xE02F, Mode = 0xE021, Speed = 0xE022, Direction = 0xE023, Brightness = 0xE029, LedCount = 128 },
-            new LedChannel { Name = "ARGB 通道 2",        Addr = 0xE480, Commit = 0xE03F, Mode = 0xE031, Speed = 0xE032, Direction = 0xE033, Brightness = 0xE039, LedCount = 128 },
-            new LedChannel { Name = "12V RGB 1",          Addr = 0xE600, Commit = 0xE04F, Mode = 0xE041, Speed = 0xE042, Direction = 0xE043, Brightness = 0xE049, LedCount = 1 },
-            new LedChannel { Name = "12V RGB 2",          Addr = 0xE603, Commit = 0xE05F, Mode = 0xE051, Speed = 0xE052, Direction = 0xE053, Brightness = 0xE059, LedCount = 1 },
+            Index = index;
+            Code = code;
+            Name = name;
+            Subtitle = subtitle;
+            Addressable = addressable;
+            LedAddress = ledAddress;
+            CommitAddress = commitAddress;
+            ModeAddress = modeAddress;
+            SpeedAddress = speedAddress;
+            DirectionAddress = directionAddress;
+            BrightnessAddress = brightnessAddress;
+            LedCount = ledCount;
+        }
+
+        public int PayloadLength { get { return LedCount * 3; } }
+
+        public static readonly LedChannel[] All =
+        {
+            new LedChannel(0, "argb1", "ARGB 1", "5V 可寻址 · 128 颗灯珠", true,
+                0xE300, 0xE02F, 0xE021, 0xE022, 0xE023, 0xE029, 128),
+            new LedChannel(1, "argb2", "ARGB 2", "5V 可寻址 · 128 颗灯珠", true,
+                0xE480, 0xE03F, 0xE031, 0xE032, 0xE033, 0xE039, 128),
+            new LedChannel(2, "rgb12v1", "12V RGB 1", "12V 模拟灯带 · 单区", false,
+                0xE600, 0xE04F, 0xE041, 0xE042, 0xE043, 0xE049, 1),
+            new LedChannel(3, "rgb12v2", "12V RGB 2", "12V 模拟灯带 · 单区", false,
+                0xE603, 0xE05F, 0xE051, 0xE052, 0xE053, 0xE059, 1)
         };
 
-        // 全局“提交”寄存器（每次应用灯效后写 1）
-        public static readonly ushort[] CommitPackets = { 0xE021, 0xE02F, 0xE031, 0xE03F };
+        public static LedChannel Get(int index)
+        {
+            if (index < 0 || index >= All.Length) throw new ArgumentOutOfRangeException("index");
+            return All[index];
+        }
     }
 }
